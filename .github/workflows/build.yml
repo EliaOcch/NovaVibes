@@ -1,0 +1,54 @@
+name: Build MyStrow
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  release:
+    types: [ published ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Build with Ant (if build.xml exists)
+        if: hashFiles('build.xml') != ''
+        run: |
+          sudo apt-get update && sudo apt-get install -y ant
+          ant clean jar
+
+      - name: Build with Maven (if pom.xml exists)
+        if: hashFiles('pom.xml') != ''
+        run: mvn -B package -DskipTests
+
+      - name: Prepare distribution package
+        run: |
+          mkdir -p pkg
+          if [ -d "dist" ]; then
+            cp -r dist/* pkg/
+          fi
+          if [ -d "target" ]; then
+            cp target/*.jar pkg/ 2>/dev/null || true
+          fi
+          if [ -f "launch-mystrow.vbs" ]; then
+            cp launch-mystrow.vbs pkg/
+          fi
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyStrow-Package
+          path: pkg/
+          if-no-files-found: ignoreild,
+          echo test, and deploy your project.
