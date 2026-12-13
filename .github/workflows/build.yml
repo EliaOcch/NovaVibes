@@ -22,33 +22,55 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Build with Ant (if build.xml exists)
-        if: hashFiles('build.xml') != ''
+      - name: Compile MyStrow.jar
         run: |
-          sudo apt-get update && sudo apt-get install -y ant
-          ant clean jar
+          mkdir -p build_tmp dist_pkg
 
-      - name: Build with Maven (if pom.xml exists)
-        if: hashFiles('pom.xml') != ''
-        run: mvn -B package -DskipTests
+          # Raccoglie eventuali dipendenze JAR in lib/
+          CP="src"
+          if [ -d "lib" ] && ls lib/*.jar >/dev/null 2>&1; then
+            mkdir -p dist_pkg/lib
+            cp lib/*.jar dist_pkg/lib/
+            for j in lib/*.jar; do
+              CP="$CP:$j"
+            done
+          fi
 
-      - name: Prepare distribution package
-        run: |
-          mkdir -p pkg
-          if [ -d "dist" ]; then
-            cp -r dist/* pkg/
+          # Compila tutti i file .java presenti in src/
+          find src -name "*.java" > sources.txt
+          javac -encoding UTF-8 -cp "$CP" -d build_tmp @sources.txt
+
+          # Copia eventuali risorse in src/resources
+          if [ -d "src/resources" ]; then
+            cp -r src/resources build_tmp/resources
           fi
-          if [ -d "target" ]; then
-            cp target/*.jar pkg/ 2>/dev/null || true
-          fi
+
+          # Crea MyStrow.jar eseguibile con punto di ingresso mystrow.MyStrow
+          jar cfe dist_pkg/MyStrow.jar mystrow.MyStrow -C build_tmp .
+
+          # Include script di avvio ed eventuali icone nella cartella del pacchetto
           if [ -f "launch-mystrow.vbs" ]; then
-            cp launch-mystrow.vbs pkg/
+            cp launch-mystrow.vbs dist_pkg/
           fi
+          for icon in mystrow-icon.ico mystrow-icon.png; do
+            if [ -f "$icon" ]; then
+              cp "$icon" dist_pkg/
+            fi
+          done
 
-      - name: Upload build artifact
+      - name: Create distribution ZIP
+        run: |
+          cd dist_pkg
+          zip -r ../MyStrow-Windows.zip .
+
+      - name: Upload ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyStrow-Package
-          path: pkg/
-          if-no-files-found: ignoreild,
-          echo test, and deploy your project.
+          name: MyStrow-Windows-ZIP
+          path: MyStrow-Windows.zip
+
+      - name: Attach ZIP to GitHub Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: MyStrow-Windows.zip
